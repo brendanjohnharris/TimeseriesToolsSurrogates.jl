@@ -1,0 +1,30 @@
+name = "TimeseriesToolsSurrogates"
+uuid = "0b265304-07a5-4112-bf84-11fee2482c98"
+version = "0.1.0"
+authors = ["brendanjohnharris <brendanjohnharris@gmail.com> and contributors"]
+
+[deps]
+Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
+FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Reexport = "189a3867-3050-52da-a836-e630ba90ab69"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+StatsBase = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
+TimeseriesSurrogates = "c804724b-8c18-5caa-8579-6025a0767c70"
+
+[weakdeps]
+TimeseriesTools = "380cddd1-6ef2-46ca-b087-e7151fb095ff"
+
+[extensions]
+TimeseriesToolsExt = ["TimeseriesTools"]
+
+[compat]
+Distributions = "0.25"
+FFTW = "1"
+Random = "1.10"
+Reexport = "1"
+Statistics = "1.10"
+StatsBase = "0.34"
+TimeseriesSurrogates = "2.6.3, 2.7"
+TimeseriesTools = "0.8, 0.9"
+julia = "1.10"
