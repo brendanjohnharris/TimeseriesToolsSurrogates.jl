@@ -2,6 +2,7 @@ module TimeseriesToolsExt
 
 using TimeseriesToolsSurrogates
 using TimeseriesTools
+import TimeseriesToolsSurrogates: RandomJitter, GammaRenewal, NDFT, NDAAFT, NDIAAFT, MVFT # TimeseriesTools 0.8 exports the same names
 import TimeseriesSurrogates: Surrogate, SurrogateGenerator, surrogenerator
 import Random: default_rng
 
