@@ -23,3 +23,4 @@ docs/site/
 
 node_modules/
 .claude/
+.gitnexus/
