@@ -22,11 +22,11 @@ Pkg.add("TimeseriesToolsSurrogates")
 
 | Type | Input | Preserves |
 |---|---|---|
-| `RandomJitter(; Δt, σ)` | spike train (vector of times) | approximate rate |
-| `GammaRenewal()` | spike train | inter-spike interval mean and variance |
+| `RandomJitter(; Δt, σ)` | one spike train (vector of times) | approximate rate |
+| `GammaRenewal()` | one spike train | inter-spike interval mean and variance (on average) |
 | `NDFT()` | N-dimensional array | amplitude spectrum |
-| `NDAAFT()` | N-dimensional array | amplitude spectrum + marginal distribution |
-| `NDIAAFT(; M, tol)` | N-dimensional array | amplitude spectrum + marginal (iterated) |
+| `NDAAFT()` | N-dimensional array | amplitude spectrum (approximately) + marginal distribution |
+| `NDIAAFT(; M, tol)` | N-dimensional array | amplitude spectrum (approximately; iterated) + marginal distribution |
 | `MVFT()` | matrix (columns = channels) | per-channel spectra + cross-spectrum |
 
 All are plugged-in to the standard `TimeseriesSurrogates` interface:
