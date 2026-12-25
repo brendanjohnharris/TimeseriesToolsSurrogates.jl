@@ -87,7 +87,8 @@ using Test
 
         draw(x, m) = surrogenerator(x, m, MersenneTwister(1))()
         for m in (NDAAFT(), NDIAAFT(; M = 2))
-            @test sort(draw(1:5, m)) == 1:5
+            y = draw(1:5, m)
+            @test y isa Vector{Float64} && sort(y) == 1:5
         end
         for m in (NDFT(), NDAAFT())
             v = fill(0.1f0, 10)
