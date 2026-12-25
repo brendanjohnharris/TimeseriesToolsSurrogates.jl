@@ -6,7 +6,7 @@ using Reexport
 using Statistics
 using Random
 import Random: default_rng
-import FFTW: plan_fft, plan_ifft, plan_rfft, plan_irfft, fftfreq
+import FFTW: ESTIMATE, UNALIGNED, plan_fft, plan_ifft, plan_rfft, plan_irfft, fftfreq
 import Distributions: Dirac, Distribution, Gamma, Normal, Uniform, truncated
 import StatsBase: sample
 import TimeseriesSurrogates: Surrogate, SurrogateGenerator, surrogenerator
@@ -40,7 +40,8 @@ end
 
 Spike-train surrogate that jitters each spike time by a half-normal displacement: a
 minimum jitter `Δt` plus a normal component of standard deviation `σ`, applied in a
-random direction. Preserves the approximate rate while destroying fine timing structure.
+random direction. For a unitful spike train, give both parameters as numbers in the
+unit of its time lookup. Preserves the approximate rate while destroying fine timing structure.
 """
 struct RandomJitter <: Surrogate
     Δt::Real # The minimum jitter
@@ -50,6 +51,7 @@ end
 RandomJitter(; Δt, σ) = RandomJitter(Δt, σ)
 
 function surrogenerator(x::AbstractVector, rf::RandomJitter, rng = default_rng())
+    x = float.(x)
     D = iszero(rf.σ) ? Dirac(float(rf.Δt)) : truncated(Normal(rf.Δt, rf.σ), rf.Δt, nothing) # Sampling the latter never ends if σ = 0
     init = (; D)
     return SurrogateGenerator(rf, x, deepcopy(x), init, rng)
@@ -67,11 +69,12 @@ end
 
 Spike-train surrogate that replaces a spike train with a gamma renewal process whose
 shape and scale are matched to the mean and variance of the original inter-spike
-intervals.
+intervals. A unitful spike train keeps its time unit.
 """
 struct GammaRenewal <: Surrogate end
 
 function surrogenerator(x::AbstractVector, rf::GammaRenewal, rng = default_rng())
+    x = float.(x)
     dt = diff(x)
     μ = mean(dt)
     θ = var(dt) / μ
@@ -97,7 +100,7 @@ end
 
 Return the largest rectangular (2-D) or cuboidal (3-D, masked along the trailing
 dimension) sub-array of `X` containing no `NaN`s, found via a maximal-sum-rectangle
-search.
+search. An empty input gives an empty result.
 """
 function nansubarray(X::AbstractMatrix{<:AbstractFloat})
     Y = similar(X)
@@ -109,6 +112,7 @@ function nansubarray(X::AbstractMatrix{<:AbstractFloat})
 end
 
 function nansubarray(X::AbstractArray{<:AbstractFloat, 3})
+    isempty(X) && return copy(X)
     nansum = sum(isnan.(X), dims = 3)
     @assert all(nansum .∈ ([0, size(X, 3)],))
     Y = deepcopy(X[:, :, 1])
@@ -140,7 +144,7 @@ end
 
 function maxrect(X::AbstractArray)
     maxS = -Inf
-    tmp = ones(Float64, length(X[:, 1]))
+    tmp = zeros(size(X, 1))
     start = [1]
     fin = [1]
     endl = endt = 1
@@ -208,11 +212,13 @@ autocovariance structure).
 struct NDFT <: Surrogate end
 
 function surrogenerator(x, method::NDFT, rng = default_rng())
+    x = float.(x)
     n = size(x)
-    m = mean(x)
+    m = allequal(x) ? first(x) : mean(x)
     forward = plan_fft(x)
     inverse = plan_ifft(forward * x)
     𝓕 = forward * (x .- m)
+    𝓕[1] = 0 # Centering can leave a small residual at zero frequency
 
     init = (
         inverse = inverse,
@@ -236,7 +242,7 @@ function (sg::SurrogateGenerator{<:NDFT})()
     phaserand!(coeffs, rng)
     shuffled𝓕 .= r .* exp.(coeffs .* 1im)
     _s = inverse * shuffled𝓕
-    @assert all(isapprox.(imag.(_s), 0; atol = 1.0e-3))
+    @assert maximum(abs ∘ imag, _s) ≤ 1.0e-3 * maximum(abs, _s) + eps(float(abs(m)))
     s .= map(real, parent(_s)) .+ m
     return s
 end
@@ -246,16 +252,18 @@ end
 
 N-dimensional amplitude-adjusted Fourier-transform surrogate: as [`NDFT`](@ref), but
 rank-maps the output back onto the original values so the marginal distribution is
-preserved alongside the amplitude spectrum.
+preserved exactly. The amplitude spectrum is approximate.
 """
 struct NDAAFT <: Surrogate end
 
 function surrogenerator(x, method::NDAAFT, rng = default_rng())
+    x = float.(x)
     n = size(x)
-    m = mean(x)
+    m = allequal(x) ? first(x) : mean(x)
     forward = plan_fft(x)
     inverse = plan_ifft(forward * x)
     𝓕 = forward * (x .- m)
+    𝓕[1] = 0 # Centering can leave a small residual at zero frequency
 
     x_sorted = deepcopy(x)
     sort!(view(x_sorted, :))
@@ -286,7 +294,7 @@ function (sg::SurrogateGenerator{<:NDAAFT})()
     phaserand!(coeffs, rng)
     shuffled𝓕 .= r .* exp.(coeffs .* 1im)
     _s = inverse * shuffled𝓕
-    @assert all(isapprox.(imag.(_s), 0; atol = 1.0e-3))
+    @assert maximum(abs ∘ imag, _s) ≤ 1.0e-3 * maximum(abs, _s) + eps(float(abs(m)))
     s .= real.(_s) .+ m
 
     sortperm!(view(ix, :), view(s, :))
@@ -313,11 +321,13 @@ end
 Base.show(io::IO, x::NDIAAFT) = print(io, "NDIAAFT(M = $(x.M), tol = $(x.tol))")
 
 function surrogenerator(x, method::NDIAAFT, rng = default_rng())
+    x = float.(x)
     n = size(x)
-    m = mean(x)
+    m = allequal(x) ? first(x) : mean(x)
     forward = plan_fft(x)
     inverse = plan_ifft(forward * x)
     𝓕 = forward * (x .- m)
+    𝓕[1] = 0 # Centering can leave a small residual at zero frequency
 
     x_sorted = deepcopy(x)
     sort!(view(x_sorted, :))
@@ -401,9 +411,10 @@ cross-spectrum between columns.
 struct MVFT <: Surrogate end
 
 function surrogenerator(X::AbstractMatrix, rf::MVFT, rng = default_rng())
+    X = float.(X)
     x = X[:, 1]
     forward = plan_rfft(x)
-    inverse = plan_irfft(forward * x, length(x))
+    inverse = plan_irfft(forward * x, length(x); flags = ESTIMATE | UNALIGNED) # Float32 columns can differ in alignment
     m = mean(X, dims = 1)
     𝓕 = map(eachcol(X), m) do x, _m
         forward * (x .- _m)
@@ -431,6 +442,7 @@ function (sg::SurrogateGenerator{<:MVFT})()
     S, rng = sg.s, sg.rng
 
     rand!(rng, Uniform(0, 2π), coeffs)
+    iseven(size(S, 1)) && (coeffs[end] = 0) # The highest frequency has to stay real
 
     map(eachcol(S), eachcol(r), eachcol(ϕ), eachcol(shuffled𝓕), m) do s, _r, _ϕ, 𝓕, _m
         𝓕 .= _r .* exp.((coeffs .+ _ϕ) .* 1im)

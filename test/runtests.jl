@@ -1,4 +1,5 @@
 using TimeseriesToolsSurrogates
+using TimeseriesTools.Unitful
 using Random
 using Statistics
 using Test
@@ -45,16 +46,21 @@ using Test
         # NDFT preserves the amplitude spectrum of the mean-subtracted signal
         s = surrogenerator(x, NDFT(), rng)()
         @test abs.(fft(s .- mean(s))) ≈ abs.(fft(x .- mean(x))) rtol = 1.0e-6
+        x32 = 1.0f5 .* randn(rng, Float32, 30, 31)
+        @test std(surrogenerator(x32, NDFT(), rng)()) ≈ std(x32)
         # NDAAFT preserves the multiset of values
         sa = surrogenerator(x, NDAAFT(), rng)()
         @test sort(vec(sa)) ≈ sort(vec(x))
     end
 
     @testset "MVFT" begin
-        X = randn(rng, 101, 3)
-        s = surrogenerator(X, MVFT(), rng)()
-        @test size(s) == size(X)
-        @test all(isfinite, s)
+        for (T, n) in ((Float64, 101), (Float32, 100))
+            X = randn(rng, T, n, 3)
+            s = surrogenerator(X, MVFT(), rng)()
+            @test s isa Matrix{T}
+            @test size(s) == size(X)
+            @test abs.(rfft(s, 1)) ≈ abs.(rfft(X, 1)) # at all frequencies
+        end
     end
 
     @testset "nansubarray" begin
@@ -68,7 +74,7 @@ using Test
     @testset "Known values" begin
         spikes = collect(1.0:1000.0)
         sg = surrogenerator(spikes, RandomJitter(; Δt = 0.0, σ = 0.015), MersenneTwister(1))
-        @test maximum(sqrt(mean(abs2, sg() .- spikes)) for _ in 1:200) < 0.02 # each starts from the data
+        @test all(0.01 < sqrt(mean(abs2, sg() .- spikes)) < 0.02 for _ in 1:200) # each starts from the data
         @test surrogenerator(spikes, RandomJitter(0.0, 0.0), rng)() == spikes
 
         X = reshape(collect(1.0:30.0), 3, 10)
@@ -76,10 +82,38 @@ using Test
         @test nansubarray(X) == X[:, 6:10]
         @test nansubarray(permutedims(X)) == permutedims(X)[6:10, :]
         @test isempty(nansubarray(fill(NaN, 3, 3)))
+        @test isempty(nansubarray(zeros(3, 0)))
+        @test isempty(nansubarray(zeros(2, 3, 0)))
+
+        draw(x, m) = surrogenerator(x, m, MersenneTwister(1))()
+        for m in (NDAAFT(), NDIAAFT(; M = 2))
+            y = draw(1:5, m)
+            @test y isa Vector{Float64} && sort(y) == 1:5
+        end
+        for m in (NDFT(), NDAAFT())
+            v = fill(0.1f0, 10)
+            @test draw(v, m) == v
+            v[1] = nextfloat(v[1])
+            @test draw(v, m) ≈ v
+        end
+        for m in (RandomJitter(0.0, 0.1), GammaRenewal())
+            @test draw(Real[1.0, 2.0, 4.0], m) == draw([1.0, 2.0, 4.0], m)
+        end
+        n = [1, 2, 4, 8]
+        for m in (RandomJitter(0, 1), GammaRenewal(), NDFT())
+            @test draw(n, m) isa Vector{Float64}
+        end
+        @test draw([n n], MVFT()) isa Matrix{Float64}
     end
 
     @testset "TimeseriesToolsExt" begin
         using TimeseriesTools
+
+        for m in (RandomJitter(1, 0), GammaRenewal())
+            v = [1, 2, 4]
+            a = surrogenerator(spiketrain(v * u"ms"), m, MersenneTwister(1))()
+            @test times(a) == surrogenerator(v, m, MersenneTwister(1))() * u"ms"
+        end
 
         # Spike-train surrogate returns a SpikeTrain
         st = spiketrain(sort(cumsum(rand(rng, 200))))

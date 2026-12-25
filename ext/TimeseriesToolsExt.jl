@@ -21,11 +21,11 @@ import Random: default_rng
 for M in (:RandomJitter, :GammaRenewal)
     @eval function surrogenerator(x::UnivariateSpikeTrain, method::$M, rng = default_rng())
         x = x[x] # `false` entries are not spikes
-        inner = surrogenerator(collect(times(x)), method, rng)
+        inner = surrogenerator(ustripall(collect(times(x))), method, rng)
         return SurrogateGenerator(method, x, similar(x), inner, rng)
     end
     @eval function (sg::SurrogateGenerator{<:$M, <:SpikeTrain})()
-        return set(copy(sg.x), 𝑡 => copy(sg.init())) # Draws share neither spikes nor times
+        return set(copy(sg.x), 𝑡 => sg.init() .* unit(eltype(times(sg.x)))) # Draws share neither spikes nor times
     end
 end
 
