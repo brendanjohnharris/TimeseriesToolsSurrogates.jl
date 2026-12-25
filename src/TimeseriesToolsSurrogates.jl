@@ -7,12 +7,12 @@ using Statistics
 using Random
 import Random: default_rng
 import FFTW: plan_fft, plan_ifft, plan_rfft, plan_irfft, fftfreq
-import Distributions: Distribution, Gamma, Normal, Uniform, truncated
+import Distributions: Dirac, Distribution, Gamma, Normal, Uniform, truncated
 import StatsBase: sample
 import TimeseriesSurrogates: Surrogate, SurrogateGenerator, surrogenerator
 
 export RandomJitter, GammaRenewal, NDFT, NDAAFT, NDIAAFT, MVFT
-export phaserand!, nansubarray, pointprocess!
+export phaserand!, nansubarray # not `pointprocess!`: TimeseriesTools exports its own
 
 """
     pointprocess!(spikes, D::Distribution; rng = Random.default_rng(), t0 = 0.0)
@@ -50,14 +50,14 @@ end
 RandomJitter(; Δt, σ) = RandomJitter(Δt, σ)
 
 function surrogenerator(x::AbstractVector, rf::RandomJitter, rng = default_rng())
-    D = truncated(Normal(rf.Δt, rf.σ), rf.Δt, nothing)
+    D = iszero(rf.σ) ? Dirac(float(rf.Δt)) : truncated(Normal(rf.Δt, rf.σ), rf.Δt, nothing) # Sampling the latter never ends if σ = 0
     init = (; D)
     return SurrogateGenerator(rf, x, deepcopy(x), init, rng)
 end
 
 function (sg::SurrogateGenerator{<:RandomJitter})()
-    _, s, rng = sg.x, sg.s, sg.rng
-    s .+= rand(rng, [-1, 1], length(s)) .* rand(rng, sg.init.D, length(s))
+    x, s, rng = sg.x, sg.s, sg.rng
+    s .= x .+ rand(rng, [-1, 1], length(s)) .* rand(rng, sg.init.D, length(s))
     sort!(s)
     return s
 end
@@ -143,9 +143,10 @@ function maxrect(X::AbstractArray)
     tmp = ones(Float64, length(X[:, 1]))
     start = [1]
     fin = [1]
-    endl = endr = endt = endb = 1
-    for l in 1:lastindex(tmp)
-        tmp .= 1
+    endl = endt = 1
+    endr = endb = 0 # An empty rectangle, if every element is NaN
+    for l in axes(X, 2)
+        tmp .= 0
         for r in l:lastindex(X, 2)
             for i in 1:lastindex(tmp)
                 tmp[i] += X[i, r]

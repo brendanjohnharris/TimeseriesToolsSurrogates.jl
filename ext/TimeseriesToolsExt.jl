@@ -19,12 +19,13 @@ import Random: default_rng
 # `set` the new times back. Defined per concrete method type (not a Union) so each is
 # unambiguously more specific than the `::AbstractVector` fallback in both arguments.
 for M in (:RandomJitter, :GammaRenewal)
-    @eval function surrogenerator(x::SpikeTrain, method::$M, rng = default_rng())
+    @eval function surrogenerator(x::UnivariateSpikeTrain, method::$M, rng = default_rng())
+        x = x[x] # `false` entries are not spikes
         inner = surrogenerator(collect(times(x)), method, rng)
         return SurrogateGenerator(method, x, similar(x), inner, rng)
     end
     @eval function (sg::SurrogateGenerator{<:$M, <:SpikeTrain})()
-        return set(sg.x, 𝑡 => sg.init())
+        return set(copy(sg.x), 𝑡 => copy(sg.init())) # Draws share neither spikes nor times
     end
 end
 

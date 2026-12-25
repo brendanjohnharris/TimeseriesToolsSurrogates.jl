@@ -29,7 +29,7 @@ using Test
     @testset "pointprocess!" begin
         using Distributions
         s = zeros(100)
-        pointprocess!(s, Exponential(0.5); rng = rng)
+        TimeseriesToolsSurrogates.pointprocess!(s, Exponential(0.5); rng = rng)
         @test issorted(s)
         @test length(s) == 100
     end
@@ -65,10 +65,23 @@ using Test
         @test ndims(Y) == 2
     end
 
+    @testset "Known values" begin
+        spikes = collect(1.0:1000.0)
+        sg = surrogenerator(spikes, RandomJitter(; Δt = 0.0, σ = 0.015), MersenneTwister(1))
+        @test maximum(sqrt(mean(abs2, sg() .- spikes)) for _ in 1:200) < 0.02 # each starts from the data
+        @test surrogenerator(spikes, RandomJitter(0.0, 0.0), rng)() == spikes
+
+        X = reshape(collect(1.0:30.0), 3, 10)
+        X[:, 1:5] .= NaN
+        @test nansubarray(X) == X[:, 6:10]
+        @test nansubarray(permutedims(X)) == permutedims(X)[6:10, :]
+        @test isempty(nansubarray(fill(NaN, 3, 3)))
+    end
+
     @testset "TimeseriesToolsExt" begin
         using TimeseriesTools
 
-        # Spike-train surrogate returns a SpikeTrain with the same time span
+        # Spike-train surrogate returns a SpikeTrain
         st = spiketrain(sort(cumsum(rand(rng, 200))))
         y = surrogenerator(st, GammaRenewal(), rng)()
         @test y isa SpikeTrain
@@ -77,6 +90,14 @@ using Test
         yj = surrogenerator(st, RandomJitter(; Δt = 0.0, σ = 0.05), rng)()
         @test yj isa SpikeTrain
         @test length(times(yj)) == length(times(st))
+
+        binned = Timeseries(Bool[1, 0, 1, 0, 1], 1.0:5.0)
+        sg = surrogenerator(binned, RandomJitter(; Δt = 0.0, σ = 0.05), MersenneTwister(1))
+        ys = [sg() for _ in 1:3]
+        @test allunique(times.(ys)) # a draw does not change the earlier ones
+        @test times(ys[1]) == surrogenerator([1.0, 3.0, 5.0], sg.method, MersenneTwister(1))()
+        ys[1][1] = false
+        @test all(sg())
 
         # Array surrogate preserves dimensions
         x = Timeseries(randn(rng, 31, 31), 𝑡(1:31), Var(1:31))
