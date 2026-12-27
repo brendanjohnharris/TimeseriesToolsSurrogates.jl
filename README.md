@@ -13,9 +13,11 @@ Loading [`TimeseriesTools`](https://github.com/brendanjohnharris/TimeseriesTools
 
 ## Installation
 
+The package is not in the General registry, so install it from GitHub:
+
 ```julia
 using Pkg
-Pkg.add("TimeseriesToolsSurrogates")
+Pkg.add(url = "https://github.com/brendanjohnharris/TimeseriesToolsSurrogates.jl")
 ```
 
 ## Methods
